@@ -70,14 +70,7 @@ export function gerarTresJogos(
 }
 
 /** Tabela de preços da Lotofácil por número de dezenas */
-const PRECOS: Record<number, number> = {
-  15: 3.0,
-  16: 48.0,
-  17: 408.0,
-  18: 2448.0,
-  19: 11628.0,
-  20: 46512.0,
-};
+const PRECOS: Record<number, number> = { 15: 3.5, 16: 56, 17: 476, 18: 2856, 19: 13566, 20: 54264 };
 
 /** Retorna o preço de um jogo com N dezenas */
 export function calcularPreco(qtdDezenas: number): number {
