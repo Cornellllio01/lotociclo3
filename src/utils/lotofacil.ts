@@ -41,7 +41,7 @@ export function montarJogo(
   fixas: number[]
 ): { dezenas: number[]; grupo6: number[]; grupo9: number[] } {
   // Fixas que apareceram no resultado anterior (sorteadas)
-  const fixasValidas = fixas.filter(d => sairam.includes(d));
+  const fixasValidas = fixas.filter(d => sairam.includes(d)).slice(0, 9);
   // Sorteadas disponíveis para completar o grupo de 9
   const sairamSemFixas = sairam.filter(d => !fixasValidas.includes(d));
   // Precisamos de 9 dezenas no total (fixas + aleatorias)
@@ -49,7 +49,8 @@ export function montarJogo(
   const aleatorias = shuffle(sairamSemFixas).slice(0, qtdAleatorias);
   const grupo9 = [...fixasValidas, ...aleatorias];
   // Grupo6 = 6 das não-sorteadas
-  const grupo6 = shuffle(naoSairam).slice(0, 6);
+  const fixasFora = fixas.filter(d => naoSairam.includes(d)).slice(0, 6);
+  const grupo6 = [...fixasFora, ...shuffle(naoSairam.filter(d => !fixasFora.includes(d))).slice(0, 6 - fixasFora.length)];
   const dezenas = [...new Set([...grupo9, ...grupo6])].sort((a, b) => a - b);
   if (dezenas.length !== 15) throw new Error(`Jogo inválido: ${dezenas.length} dezenas`);
   return { dezenas, grupo6, grupo9 };

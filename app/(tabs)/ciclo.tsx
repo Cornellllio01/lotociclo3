@@ -16,6 +16,32 @@ export default function Ciclo() {
   const [loading, setLoading] = useState(false);
   const [statsCiclo, setStatsCiclo] = useState<{ mediaAcertos: number; melhorPontuacao: number; melhorJogoNome: string } | null>(null);
 
+  const [escolha, setEscolha] = useState<number[] | null>(null);
+
+  function alternarFixa(d: number) {
+    if (!escolha || !ultimo) return;
+    if (escolha.includes(d)) return setEscolha(escolha.filter(x => x !== d));
+    const doUltimo: boolean = ultimo.dezenas.includes(d);
+    const qtd = escolha.filter(x => ultimo.dezenas.includes(x) === doUltimo).length;
+    if (qtd >= 6) {
+      return Alert.alert('Limite', doUltimo ? 'No maximo 6 do ultimo sorteio.' : 'No maximo 6 de fora do ultimo sorteio.');
+    }
+    setEscolha([...escolha, d]);
+  }
+
+  async function salvarManuais() {
+    if (!escolha) return;
+    try {
+      const lista = [...escolha].sort((a, b) => a - b);
+      await salvarFixas(db, lista);
+      setFixasAtuais(lista);
+      setEscolha(null);
+      Alert.alert('Fixas salvas', lista.length ? lista.map(d => String(d).padStart(2, '0')).join(', ') : 'Nenhuma fixa');
+    } catch (e: any) {
+      Alert.alert('Erro', String(e?.message ?? e));
+    }
+  }
+
   useFocusEffect(useCallback(() => { carregar(); }, []));
 
   async function carregar() {
@@ -58,6 +84,22 @@ export default function Ciclo() {
   }
 
   async function definirFixas() {
+    console.log('[fixas] toque recebido');
+    try {
+      const c = idxCiclo === -1 ? cicloAtivo : ciclosHistorico[idxCiclo];
+      if (!c || !ultimo) {
+        Alert.alert('Diagnostico', `ciclo: ${!!c} | ultimo: ${!!ultimo} | indice: ${idxCiclo}`);
+        return;
+      }
+      await definirFixasInterno();
+      console.log('[fixas] terminou');
+    } catch (e: any) {
+      console.log('[fixas] erro', e);
+      Alert.alert('Erro nas fixas', String(e?.message ?? e));
+    }
+  }
+
+  async function definirFixasInterno() {
     const ciclo = idxCiclo === -1 ? cicloAtivo : ciclosHistorico[idxCiclo];
     if (!ciclo || !ultimo) return;
     const lideresGeral = lideresCiclo(ciclo.contagem, 25);
@@ -208,6 +250,30 @@ export default function Ciclo() {
             <TouchableOpacity style={s.btnFixas} onPress={definirFixas}>
               <Text style={s.btnFixasText}>🔒 Definir Fixas para o Ciclo</Text>
             </TouchableOpacity>
+          )}
+
+          {idxCiclo === -1 && ultimo && (
+            <View style={s.card}>
+              <TouchableOpacity style={s.btnFixas} onPress={() => setEscolha(escolha ? null : fixasAtuais)}>
+                <Text style={s.btnFixasText}>{escolha ? 'Cancelar' : 'Escolher fixas na mao'}</Text>
+              </TouchableOpacity>
+              {escolha && (
+                <View>
+                  <Text style={s.label}>Borda verde = saiu no ultimo sorteio</Text>
+                  <View style={s.bolasRow}>
+                    {Array.from({ length: 25 }, (_, i) => i + 1).map(d => (
+                      <TouchableOpacity key={d} onPress={() => alternarFixa(d)}
+                        style={[s.bola, { backgroundColor: escolha.includes(d) ? '#f97316' : '#2a2060', borderWidth: 2, borderColor: ultimo.dezenas.includes(d) ? '#4ade80' : 'transparent' }]}>
+                        <Text style={s.bolaText}>{String(d).padStart(2, '0')}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TouchableOpacity style={[s.btnFixas, { marginTop: 14, backgroundColor: '#15803d' }]} onPress={salvarManuais}>
+                    <Text style={s.btnFixasText}>Salvar minhas fixas ({escolha.length})</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
           )}
 
           {/* Frequência das dezenas no ciclo */}

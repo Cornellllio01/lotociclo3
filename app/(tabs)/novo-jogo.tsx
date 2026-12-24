@@ -73,7 +73,7 @@ export default function NovoJogo() {
       const g = calcularGrupos(u.dezenas);
       setGrupos(g);
       // Pré-marcar fixas automaticamente
-      setSelecionadas(f.filter(d => g.sairam.includes(d)));
+      setSelecionadas(f);
     }
   }
 
