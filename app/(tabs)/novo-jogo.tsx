@@ -108,7 +108,7 @@ export default function NovoJogo() {
           criado_em: new Date().toISOString(),
         };
         await salvarJogo(db, novoJogo);
-        await vincularJogoConcurso(db, novoJogo.id, concursoAtual, 0);
+        await vincularJogoConcurso(db, novoJogo.id, concursoAtual + 1, 0);
       }
 
       router.push('/resultado');
