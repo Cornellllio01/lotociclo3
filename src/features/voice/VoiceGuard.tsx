@@ -1,5 +1,5 @@
 import React from 'react';
-import Constants from 'expo-constants';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { DevBuildRequired } from '../ocr/OcrGuard';
 
 /**
@@ -9,16 +9,18 @@ import { DevBuildRequired } from '../ocr/OcrGuard';
  */
 interface VoiceGuardProps {
   children: React.ReactNode;
+  onFechar?: () => void;
 }
 
-export function VoiceGuard({ children }: VoiceGuardProps) {
-  const isExpoGo = Constants.appOwnership === 'expo';
+export function VoiceGuard({ children, onFechar }: VoiceGuardProps) {
+  const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
   if (isExpoGo) {
     return (
       <DevBuildRequired
         feature="Comandos de Voz"
         icon="🎤"
+        onFechar={onFechar}
       />
     );
   }

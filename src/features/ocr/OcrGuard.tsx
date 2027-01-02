@@ -1,6 +1,6 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import Constants from 'expo-constants';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 
 /**
  * Guard que detecta Expo Go e bloqueia features que requerem development build.
@@ -9,13 +9,14 @@ import Constants from 'expo-constants';
  */
 interface OcrGuardProps {
   children: React.ReactNode;
+  onFechar?: () => void;
 }
 
-export function OcrGuard({ children }: OcrGuardProps) {
-  const isExpoGo = Constants.appOwnership === 'expo';
+export function OcrGuard({ children, onFechar }: OcrGuardProps) {
+  const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
   if (isExpoGo) {
-    return <DevBuildRequired feature="Importação por Foto (OCR)" icon="📷" />;
+    return <DevBuildRequired feature="Importação por Foto (OCR)" icon="📷" onFechar={onFechar} />;
   }
 
   return <>{children}</>;
@@ -23,9 +24,22 @@ export function OcrGuard({ children }: OcrGuardProps) {
 
 // ─── Tela de "requer development build" ──────────────────────────────────────
 
-export function DevBuildRequired({ feature, icon }: { feature: string; icon: string }) {
+export function DevBuildRequired({
+  feature,
+  icon,
+  onFechar,
+}: {
+  feature: string;
+  icon: string;
+  onFechar?: () => void;
+}) {
   return (
     <ScrollView style={s.container} contentContainerStyle={s.content}>
+      {onFechar && (
+        <TouchableOpacity style={s.fecharBtn} onPress={onFechar}>
+          <Text style={s.fecharTxt}>✕ Fechar</Text>
+        </TouchableOpacity>
+      )}
       <Text style={s.icon}>{icon}</Text>
       <Text style={s.titulo}>{feature}</Text>
       <Text style={s.sub}>Requer Development Build</Text>
@@ -72,4 +86,15 @@ const s = StyleSheet.create({
     fontFamily: 'monospace', backgroundColor: '#0D1117', padding: 10, borderRadius: 8,
   },
   link: { color: '#7C3AED', fontWeight: '600' },
+  fecharBtn: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#161B22',
+    borderWidth: 1,
+    borderColor: '#30363D',
+    marginBottom: 12,
+  },
+  fecharTxt: { color: '#E6EDF3', fontSize: 13, fontWeight: '600' },
 });

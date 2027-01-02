@@ -135,8 +135,14 @@ export default function ConfiguracoesScreen() {
     setBaixando(true);
     try {
       const { baixarHistorico: baixar } = await import('../../src/api/caixa');
-      await baixar(db, 50);
-      Alert.alert('✅ Histórico baixado!', '50 concursos importados com sucesso.');
+      const importados = await baixar(db, 50);
+      const ultimo = await ultimoConcurso(db);
+      setUltimoConcursoNum(ultimo?.numero ?? null);
+      if (importados > 0) {
+        Alert.alert('✅ Histórico baixado!', `${importados} novo(s) concurso(s) importado(s) com sucesso.`);
+      } else {
+        Alert.alert('✅ Tudo atualizado', 'Os últimos 50 concursos já estão na base local.');
+      }
     } catch (e: any) {
       Alert.alert('Erro', e.message || 'Não foi possível baixar o histórico.');
     } finally {

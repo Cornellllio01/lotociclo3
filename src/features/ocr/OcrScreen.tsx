@@ -4,18 +4,19 @@ import {
 } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSQLiteContext } from 'expo-sqlite';
-import { salvarJogo } from '../../database/db';
-import { v4 as uuidv4 } from 'uuid';
+import { salvarJogo, ultimoConcurso, vincularJogoConcurso } from '../../database/db';
+import { gerarId } from '../../utils/id';
 
 // ─── Tela de OCR (só renderizada no development build via OcrGuard) ───────────
 
 interface OcrScreenProps {
   onJogoSalvo?: () => void;
+  onFechar?: () => void;
 }
 
 type Estado = 'camera' | 'processando' | 'confirmacao' | 'erro';
 
-export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
+export function OcrScreen({ onJogoSalvo, onFechar }: OcrScreenProps) {
   const db = useSQLiteContext();
   const [permission, requestPermission] = useCameraPermissions();
   const [estado, setEstado] = useState<Estado>('camera');
@@ -73,8 +74,9 @@ export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
       return;
     }
     try {
+      const id = gerarId();
       await salvarJogo(db, {
-        id: uuidv4(),
+        id,
         dezenas,
         grupo6: [],
         grupo9: dezenas,
@@ -82,6 +84,10 @@ export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
         nome: `OCR ${new Date().toLocaleDateString('pt-BR')}`,
         criado_em: new Date().toISOString(),
       });
+      const ult = await ultimoConcurso(db);
+      if (ult) {
+        await vincularJogoConcurso(db, id, ult.numero + 1, 0);
+      }
       Alert.alert('✅ Jogo salvo!', 'Jogo importado via OCR salvo com sucesso.');
       onJogoSalvo?.();
     } catch (err) {
@@ -119,9 +125,16 @@ export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
       <View style={s.centrado}>
         <Text style={s.erroIcon}>❌</Text>
         <Text style={s.erroTxt}>{erroMensagem}</Text>
-        <TouchableOpacity style={s.btn} onPress={() => setEstado('camera')}>
-          <Text style={s.btnTxt}>Tentar Novamente</Text>
-        </TouchableOpacity>
+        <View style={s.acoesRow}>
+          {onFechar && (
+            <TouchableOpacity style={s.btnSecundario} onPress={onFechar}>
+              <Text style={s.btnSecTxt}>✕ Fechar</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity style={s.btn} onPress={() => setEstado('camera')}>
+            <Text style={s.btnTxt}>Tentar Novamente</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     );
   }
@@ -142,6 +155,11 @@ export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
   if (estado === 'confirmacao') {
     return (
       <ScrollView style={s.container} contentContainerStyle={s.confirmacaoContent}>
+        {onFechar && (
+          <TouchableOpacity style={s.fecharBtn} onPress={onFechar}>
+            <Text style={s.fecharTxt}>✕ Fechar</Text>
+          </TouchableOpacity>
+        )}
         <Text style={s.tituloConf}>✅ Confirme os números</Text>
         <Text style={s.subConf}>
           OCR detectou {numerosReconhecidos.length} números. Selecione exatamente 15.
@@ -186,6 +204,11 @@ export function OcrScreen({ onJogoSalvo }: OcrScreenProps) {
     <View style={s.container}>
       <CameraView ref={cameraRef} style={s.camera} facing="back">
         <View style={s.cameraOverlay}>
+          {onFechar && (
+            <TouchableOpacity style={s.fecharOverlayBtn} onPress={onFechar}>
+              <Text style={s.fecharTxt}>✕ Fechar</Text>
+            </TouchableOpacity>
+          )}
           <View style={s.frame} />
           <Text style={s.frameTxt}>Enquadre a cartela da Lotofácil</Text>
         </View>
@@ -217,6 +240,28 @@ const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#0D1117' },
   camera: { flex: 1 },
   cameraOverlay: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  fecharOverlayBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: 'rgba(13,17,23,0.75)',
+    borderWidth: 1,
+    borderColor: '#30363D',
+  },
+  fecharBtn: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#161B22',
+    borderWidth: 1,
+    borderColor: '#30363D',
+    marginBottom: 12,
+  },
+  fecharTxt: { color: '#E6EDF3', fontSize: 13, fontWeight: '600' },
   frame: {
     width: 280, height: 200, borderWidth: 2, borderColor: '#A78BFA',
     borderRadius: 12, backgroundColor: 'transparent',

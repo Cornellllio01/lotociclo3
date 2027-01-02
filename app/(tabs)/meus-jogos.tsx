@@ -6,16 +6,12 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from 'expo-router';
 import {
-  listarConcursos, listarJogos, excluirJogo, vincularJogoConcurso,
+  listarConcursos, listarJogos, listarJogosDoConcurso, excluirJogo,
 } from '../../src/database/db';
-import { classificarDezenas, type CorDezena } from '../../src/utils/lotofacil';
+import { type CorDezena } from '../../src/utils/lotofacil';
 import {
-  exportarVolantePDF, compartilharArquivo, compartilharWhatsApp, jogoParaTexto,
+  exportarVolantePDF, compartilharArquivo,
 } from '../../src/utils/pdf';
-import { OcrGuard } from '../../src/features/ocr/OcrGuard';
-import { OcrScreen } from '../../src/features/ocr/OcrScreen';
-import { VoiceGuard } from '../../src/features/voice/VoiceGuard';
-import { VoiceInputScreen } from '../../src/features/voice/VoiceInputScreen';
 import type { Concurso, Jogo } from '../../src/models';
 
 const COR_MAP: Record<CorDezena, string> = {
@@ -39,6 +35,19 @@ export default function MeusJogos() {
     setConcursos(lista);
     setJogos(todosJogos);
     setIdxConc(-1);
+  }
+
+  async function selecionarConcurso(novoIdx: number) {
+    const clamped = Math.max(-1, Math.min(concursos.length - 1, novoIdx));
+    setIdxConc(clamped);
+    if (clamped === -1) {
+      const todosJogos = await listarJogos(db);
+      setJogos(todosJogos);
+    } else {
+      const conc = concursos[clamped];
+      const jogosConc = await listarJogosDoConcurso(db, conc.numero);
+      setJogos(jogosConc);
+    }
   }
 
   async function excluir(jogo: Jogo) {
@@ -139,8 +148,8 @@ export default function MeusJogos() {
     <View style={s.container}>
       {/* Seletor de concurso */}
       <View style={s.navBar}>
-        <TouchableOpacity onPress={() => setIdxConc(prev => Math.max(-1, prev - 1))} style={s.navBtn}>
-          <Text style={s.navArrow}>◀</Text>
+        <TouchableOpacity onPress={() => selecionarConcurso(idxConc - 1)} style={s.navBtn} disabled={idxConc <= -1}>
+          <Text style={[s.navArrow, idxConc <= -1 && { opacity: 0.3 }]}>◀</Text>
         </TouchableOpacity>
         <View style={s.navCenter}>
           <Text style={s.navTitle}>
@@ -148,8 +157,8 @@ export default function MeusJogos() {
           </Text>
           <Text style={s.navSub}>{jogos.length} jogo(s)</Text>
         </View>
-        <TouchableOpacity onPress={() => setIdxConc(prev => Math.min(concursos.length - 1, prev + 1))} style={s.navBtn}>
-          <Text style={s.navArrow}>▶</Text>
+        <TouchableOpacity onPress={() => selecionarConcurso(idxConc + 1)} style={s.navBtn} disabled={idxConc >= concursos.length - 1}>
+          <Text style={[s.navArrow, idxConc >= concursos.length - 1 && { opacity: 0.3 }]}>▶</Text>
         </TouchableOpacity>
       </View>
 
@@ -162,7 +171,9 @@ export default function MeusJogos() {
 
       {jogos.length === 0 ? (
         <View style={s.empty}>
-          <Text style={s.emptyText}>Nenhum jogo salvo ainda.</Text>
+          <Text style={s.emptyText}>
+            {concursoSelecionado ? `Nenhum jogo vinculado ao concurso ${concursoSelecionado.numero}.` : 'Nenhum jogo salvo ainda.'}
+          </Text>
           <Text style={s.emptySubText}>Crie jogos na aba Novo Jogo ➕</Text>
         </View>
       ) : (

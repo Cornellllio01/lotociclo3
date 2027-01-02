@@ -171,14 +171,23 @@ function GraficoEvolucao({ evolucao }: { evolucao: DesempenhoPessoal['evolucao']
   const innerW = W - PAD * 2;
   const innerH = H - PAD * 2;
 
-  const minAcertos = 11; // Jogos com menos não são relevantes
-  const maxAcertos = 15;
+  const menorAcerto = Math.min(...dados.map(d => d.acertos));
+  const minAcertos = Math.min(menorAcerto, 11);
+  const maxAcertos = Math.max(Math.max(...dados.map(d => d.acertos)), 15);
+  const faixa = Math.max(maxAcertos - minAcertos, 1);
+
+  const linhasGuia: number[] = [];
+  for (let v = minAcertos; v <= maxAcertos; v++) {
+    if (faixa <= 6 || v === minAcertos || v === maxAcertos || v % 2 === 0 || v === 11) {
+      linhasGuia.push(v);
+    }
+  }
 
   function xPos(i: number) {
     return PAD + (i / Math.max(dados.length - 1, 1)) * innerW;
   }
   function yPos(acertos: number) {
-    const t = (acertos - minAcertos) / (maxAcertos - minAcertos);
+    const t = (acertos - minAcertos) / faixa;
     return PAD + innerH - t * innerH;
   }
 
@@ -188,7 +197,7 @@ function GraficoEvolucao({ evolucao }: { evolucao: DesempenhoPessoal['evolucao']
     <View style={styles.graficoWrap}>
       <Svg width={W} height={H}>
         {/* Linhas guia */}
-        {[11, 12, 13, 14, 15].map(v => (
+        {linhasGuia.map(v => (
           <Line
             key={v}
             x1={PAD}
