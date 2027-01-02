@@ -3,8 +3,8 @@ import {
   View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Animated,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { salvarJogo } from '../../database/db';
-import { v4 as uuidv4 } from 'uuid';
+import { salvarJogo, ultimoConcurso, vincularJogoConcurso } from '../../database/db';
+import { gerarId } from '../../utils/id';
 
 // ─── Hook stub de voz (substitua pela lib real no dev build) ──────────────────
 /**
@@ -52,9 +52,10 @@ function useVoiceStub(): VoiceHook {
 
 interface VoiceInputScreenProps {
   onJogoSalvo?: () => void;
+  onFechar?: () => void;
 }
 
-export function VoiceInputScreen({ onJogoSalvo }: VoiceInputScreenProps) {
+export function VoiceInputScreen({ onJogoSalvo, onFechar }: VoiceInputScreenProps) {
   const db = useSQLiteContext();
   const voice = useVoiceStub(); // ← troque por useVoiceReal() quando disponível
   const [numerosOuvidos, setNumerosOuvidos] = useState<number[]>([]);
@@ -107,8 +108,9 @@ export function VoiceInputScreen({ onJogoSalvo }: VoiceInputScreenProps) {
       return;
     }
     try {
+      const id = gerarId();
       await salvarJogo(db, {
-        id: uuidv4(),
+        id,
         dezenas,
         grupo6: [],
         grupo9: dezenas,
@@ -116,6 +118,10 @@ export function VoiceInputScreen({ onJogoSalvo }: VoiceInputScreenProps) {
         nome: `Voz ${new Date().toLocaleDateString('pt-BR')}`,
         criado_em: new Date().toISOString(),
       });
+      const ult = await ultimoConcurso(db);
+      if (ult) {
+        await vincularJogoConcurso(db, id, ult.numero + 1, 0);
+      }
       Alert.alert('✅ Jogo salvo!', 'Jogo ditado por voz salvo com sucesso.');
       onJogoSalvo?.();
     } catch {
@@ -125,6 +131,11 @@ export function VoiceInputScreen({ onJogoSalvo }: VoiceInputScreenProps) {
 
   return (
     <ScrollView style={s.container} contentContainerStyle={s.content}>
+      {onFechar && (
+        <TouchableOpacity style={s.fecharBtn} onPress={onFechar}>
+          <Text style={s.fecharTxt}>✕ Fechar</Text>
+        </TouchableOpacity>
+      )}
       <Text style={s.titulo}>🎤 Ditar Números</Text>
 
       {/* Microfone animado */}
@@ -234,4 +245,15 @@ const s = StyleSheet.create({
   },
   btnDisabled: { backgroundColor: '#30363D' },
   btnSalvarTxt: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
+  fecharBtn: {
+    alignSelf: 'flex-end',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: '#161B22',
+    borderWidth: 1,
+    borderColor: '#30363D',
+    marginBottom: 8,
+  },
+  fecharTxt: { color: '#E6EDF3', fontSize: 13, fontWeight: '600' },
 });

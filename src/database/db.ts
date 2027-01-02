@@ -222,7 +222,7 @@ export async function listarJogosDoConcurso(
 
 // ─── CICLOS ──────────────────────────────────────────────────────────────────
 
-export async function salvarCiclo(db: SQLiteDatabase, ciclo: Ciclo) {
+export async function salvarCiclo(db: SQLiteDatabase, ciclo: Ciclo): Promise<number> {
   const contagemJson = JSON.stringify(ciclo.contagem);
   const fixasJson = ciclo.fixas ? JSON.stringify(ciclo.fixas) : null;
   const criado_em = ciclo.criado_em || new Date().toISOString();
@@ -232,12 +232,23 @@ export async function salvarCiclo(db: SQLiteDatabase, ciclo: Ciclo) {
       `UPDATE ciclos SET inicio = ?, fim = ?, contagem = ?, fixas = ?, criado_em = ? WHERE id = ?;`,
       [ciclo.inicio, ciclo.fim, contagemJson, fixasJson, criado_em, ciclo.id]
     );
+    return ciclo.id;
   } else {
-    await db.runAsync(
+    const res = await db.runAsync(
       `INSERT INTO ciclos (inicio, fim, contagem, fixas, criado_em) VALUES (?, ?, ?, ?, ?);`,
       [ciclo.inicio, ciclo.fim, contagemJson, fixasJson, criado_em]
     );
+    return Number(res.lastInsertRowId);
   }
+}
+
+export async function salvarFixasNoCicloAtivo(db: SQLiteDatabase, fixas: number[]): Promise<void> {
+  const ativo = await getCicloAtivo(db);
+  if (!ativo) return;
+  await db.runAsync(
+    `UPDATE ciclos SET fixas = ? WHERE id = ?;`,
+    [JSON.stringify(fixas), ativo.id]
+  );
 }
 
 export async function getCicloAtivo(db: SQLiteDatabase): Promise<Ciclo | null> {
@@ -299,7 +310,7 @@ export async function resetarCiclo(db: SQLiteDatabase, numeroConcurso: number): 
   const contagem: Record<number, number> = {};
   for (let d = 1; d <= 25; d++) contagem[d] = 0;
   const novoCiclo: Ciclo = { id: 0, inicio: numeroConcurso, fim: null, contagem };
-  await salvarCiclo(db, novoCiclo);
+  novoCiclo.id = await salvarCiclo(db, novoCiclo);
   return novoCiclo;
 }
 
@@ -483,6 +494,7 @@ export async function obterDesempenhoPessoal(
     `SELECT jc.concurso_numero, jc.acertos, j.nome, j.fixas
      FROM jogo_concurso jc
      INNER JOIN jogos j ON j.id = jc.jogo_id
+     INNER JOIN concursos c ON c.numero = jc.concurso_numero
      ORDER BY jc.concurso_numero ASC;`
   );
 
@@ -547,8 +559,16 @@ export async function reprocessarCiclos(db: SQLiteDatabase) {
   );
   if (concursos.length === 0) return;
 
-  await db.runAsync(`DELETE FROM ciclos;`);
-  
+  const fixasAntigasRows = await db.getAllAsync<{ inicio: number; fixas: string }>(
+    `SELECT inicio, fixas FROM ciclos WHERE fixas IS NOT NULL;`
+  );
+  const fixasPorInicio = new Map<number, string>();
+  for (const r of fixasAntigasRows) {
+    fixasPorInicio.set(r.inicio, r.fixas);
+  }
+
+  const agora = new Date().toISOString();
+  const ciclosCalculados: Array<{ inicio: number; fim: number | null; contagem: string; fixas: string | null }> = [];
   let cicloAtivo: Ciclo | null = null;
 
   for (const c of concursos) {
@@ -563,7 +583,7 @@ export async function reprocessarCiclos(db: SQLiteDatabase) {
         id: 0,
         inicio: c.numero,
         fim: null,
-        contagem
+        contagem,
       };
     } else {
       dezenas.forEach(d => {
@@ -574,13 +594,33 @@ export async function reprocessarCiclos(db: SQLiteDatabase) {
     const todasSorteadas = Object.values(cicloAtivo.contagem).filter(v => v > 0).length === 25;
     if (todasSorteadas) {
       cicloAtivo.fim = c.numero;
-      await salvarCiclo(db, cicloAtivo);
+      ciclosCalculados.push({
+        inicio: cicloAtivo.inicio,
+        fim: cicloAtivo.fim,
+        contagem: JSON.stringify(cicloAtivo.contagem),
+        fixas: fixasPorInicio.get(cicloAtivo.inicio) ?? null,
+      });
       cicloAtivo = null;
     }
   }
 
   if (cicloAtivo) {
-    await salvarCiclo(db, cicloAtivo);
+    ciclosCalculados.push({
+      inicio: cicloAtivo.inicio,
+      fim: null,
+      contagem: JSON.stringify(cicloAtivo.contagem),
+      fixas: fixasPorInicio.get(cicloAtivo.inicio) ?? null,
+    });
   }
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(`DELETE FROM ciclos;`);
+    for (const c of ciclosCalculados) {
+      await db.runAsync(
+        `INSERT INTO ciclos (inicio, fim, contagem, fixas, criado_em) VALUES (?, ?, ?, ?, ?);`,
+        [c.inicio, c.fim, c.contagem, c.fixas, agora]
+      );
+    }
+  });
 }
 

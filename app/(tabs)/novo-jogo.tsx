@@ -5,22 +5,17 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect, router } from 'expo-router';
 import {
-  ultimoConcurso, getFixas, salvarJogo, vincularJogoConcurso, listarConcursos,
+  ultimoConcurso, getFixas, salvarJogo, vincularJogoConcurso,
 } from '../../src/database/db';
 import {
   calcularGrupos, gerarTresJogos, calcularEstatisticas, calcularPreco,
-  type CorDezena,
 } from '../../src/utils/lotofacil';
+import { gerarId } from '../../src/utils/id';
 import { OcrGuard } from '../../src/features/ocr/OcrGuard';
 import { OcrScreen } from '../../src/features/ocr/OcrScreen';
 import { VoiceGuard } from '../../src/features/voice/VoiceGuard';
 import { VoiceInputScreen } from '../../src/features/voice/VoiceInputScreen';
 import type { Concurso, Jogo } from '../../src/models';
-
-/** Gera um ID único simples sem dependência externa */
-function uid(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-}
 
 // Cores visuais das dezenas no grid
 const GRUPOS_CORES = {
@@ -30,19 +25,6 @@ const GRUPOS_CORES = {
   livre:  '#1e1b40', // neutro
 };
 
-/** Retorna a cor de fundo de cada dezena com base nos grupos */
-function corDezena(
-  d: number,
-  fixas: number[],
-  sairam: number[],
-  naoSairam: number[]
-): string {
-  if (fixas.includes(d)) return GRUPOS_CORES.fixa;
-  if (sairam.includes(d)) return GRUPOS_CORES.sairam;
-  if (naoSairam.includes(d)) return GRUPOS_CORES.naoSairam;
-  return GRUPOS_CORES.livre;
-}
-
 type JogoGerado = { dezenas: number[]; grupo6: number[]; grupo9: number[] };
 
 export default function NovoJogo() {
@@ -51,24 +33,20 @@ export default function NovoJogo() {
   const [fixas, setFixas] = useState<number[]>([]);
   const [selecionadas, setSelecionadas] = useState<number[]>([]);
   const [grupos, setGrupos] = useState<{ sairam: number[]; naoSairam: number[] } | null>(null);
-  const [jogosGerados, setJogosGerados] = useState<JogoGerado[]>([]);
   const [modalVisivel, setModalVisivel] = useState(false);
   const [ocrVisible, setOcrVisible] = useState(false);
   const [voiceVisible, setVoiceVisible] = useState(false);
   const [jogoSelecionado, setJogoSelecionado] = useState<JogoGerado | null>(null);
   const [nomeJogo, setNomeJogo] = useState('');
   const [teimosinha, setTeimosinha] = useState('0');
-  const [concursos, setConcursos] = useState<Concurso[]>([]);
 
   useFocusEffect(useCallback(() => { carregar(); }, []));
 
   async function carregar() {
     const u = await ultimoConcurso(db);
     const f = await getFixas(db);
-    const lista = await listarConcursos(db);
     setUltimo(u);
     setFixas(f);
-    setConcursos(lista);
     if (u) {
       const g = calcularGrupos(u.dezenas);
       setGrupos(g);
@@ -98,7 +76,7 @@ export default function NovoJogo() {
       for (let i = 0; i < tres.length; i++) {
         const t = tres[i];
         const novoJogo: Jogo = {
-          id: uid(),
+          id: gerarId(),
           nome: `Surpresinha ${i + 1}`,
           dezenas: t.dezenas,
           grupo6: t.grupo6,
@@ -130,7 +108,7 @@ export default function NovoJogo() {
     const teim = parseInt(teimosinha) || 0;
 
     const novoJogo: Jogo = {
-      id: uid(),
+      id: gerarId(),
       nome: nomeJogo || `Jogo ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`,
       dezenas: jogoSelecionado.dezenas,
       grupo6: jogoSelecionado.grupo6,
@@ -144,7 +122,6 @@ export default function NovoJogo() {
     await vincularJogoConcurso(db, novoJogo.id, concursoAtual + 1, teim);
     setModalVisivel(false);
     Alert.alert('✅ Jogo Salvo!', `"${novoJogo.nome}" vinculado ao concurso ${concursoAtual + 1}${teim > 0 ? ` + ${teim} próximos` : ''}`);
-    setJogosGerados([]);
   }
 
   function salvarManual() {
@@ -249,53 +226,23 @@ export default function NovoJogo() {
 
       {/* Modal OCR */}
       <Modal visible={ocrVisible} animationType="slide" onRequestClose={() => setOcrVisible(false)}>
-        <OcrGuard>
-          <OcrScreen onJogoSalvo={() => { setOcrVisible(false); carregar(); }} />
+        <OcrGuard onFechar={() => setOcrVisible(false)}>
+          <OcrScreen
+            onJogoSalvo={() => { setOcrVisible(false); carregar(); }}
+            onFechar={() => setOcrVisible(false)}
+          />
         </OcrGuard>
       </Modal>
 
       {/* Modal Voz */}
       <Modal visible={voiceVisible} animationType="slide" onRequestClose={() => setVoiceVisible(false)}>
-        <VoiceGuard>
-          <VoiceInputScreen onJogoSalvo={() => { setVoiceVisible(false); carregar(); }} />
+        <VoiceGuard onFechar={() => setVoiceVisible(false)}>
+          <VoiceInputScreen
+            onJogoSalvo={() => { setVoiceVisible(false); carregar(); }}
+            onFechar={() => setVoiceVisible(false)}
+          />
         </VoiceGuard>
       </Modal>
-
-      {/* Jogos gerados */}
-      {jogosGerados.length > 0 && (
-        <View style={s.geradosSection}>
-          <Text style={s.geradosTitulo}>🎲 Jogos Gerados — Sistema 6+9</Text>
-          {jogosGerados.map((jogo, i) => {
-            const st = calcularEstatisticas(jogo.dezenas);
-            return (
-              <View key={i} style={s.jogoCard}>
-                <View style={s.jogoHeader}>
-                  <Text style={s.jogoTitulo}>Jogo {i + 1}</Text>
-                  <Text style={s.jogoPreco}>R$ {calcularPreco(jogo.dezenas.length).toFixed(2)}</Text>
-                </View>
-                <View style={s.bolasRow}>
-                  {jogo.dezenas.map(d => {
-                    const bg = fixas.includes(d)
-                      ? GRUPOS_CORES.fixa
-                      : jogo.grupo9.includes(d)
-                        ? GRUPOS_CORES.sairam
-                        : GRUPOS_CORES.naoSairam;
-                    return (
-                      <View key={d} style={[s.bolaJogo, { backgroundColor: bg }]}>
-                        <Text style={s.bolaText}>{String(d).padStart(2, '00')}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-                <Text style={s.jogoStats}>Par:{st.pares} | Ímpar:{st.impares} | Primo:{st.primos} | Soma:{st.soma}</Text>
-                <TouchableOpacity style={s.btnUsarJogo} onPress={() => abrirModal(jogo)}>
-                  <Text style={s.btnUsarJogoText}>💾 Usar este jogo</Text>
-                </TouchableOpacity>
-              </View>
-            );
-          })}
-        </View>
-      )}
 
       {/* Modal Salvar */}
       <Modal visible={modalVisivel} transparent animationType="slide">

@@ -5,11 +5,9 @@ import {
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from 'expo-router';
 import {
-  listarConcursos, ultimoConcurso, salvarConcurso, atualizarCiclo,
-  getCicloAtivo, resetarCiclo, listarJogosDoConcurso, conferenciaAutomatica, getFixas,
-  listarJogos,
+  listarConcursos, listarJogosDoConcurso, ultimoConcurso,
 } from '../../src/database/db';
-import { buscarUltimo, buscarConcurso as buscarConcursoCaixa, sincronizarResultados } from '../../src/api/caixa';
+import { sincronizarResultados } from '../../src/api/caixa';
 import { calcularEstatisticas, classificarDezenas, calcularPlacar, CorDezena } from '../../src/utils/lotofacil';
 import type { Concurso, Jogo } from '../../src/models';
 
@@ -28,7 +26,6 @@ export default function Resultado() {
   const [concursos, setConcursos] = useState<Concurso[]>([]);
   const [idx, setIdx] = useState(0); // índice do concurso atual (do final para o começo)
   const [jogos, setJogos] = useState<JogoConferido[]>([]);
-  const [fixas, setFixas] = useState<number[]>([]);
   const [loading, setLoading] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
 
@@ -38,24 +35,24 @@ export default function Resultado() {
     setLoading(true);
     try {
       const lista = await listarConcursos(db);
-      const f = await getFixas(db);
       setConcursos(lista);
-      setFixas(f);
       if (lista.length > 0) {
         const novoIdx = lista.length - 1;
         setIdx(novoIdx);
-        await carregarJogos(lista[novoIdx].numero, lista);
+        await carregarJogos(lista[novoIdx].numero);
       }
 
       // Sincronização automática em background
       try {
-        await sincronizarResultados(db);
-        const listaAtualizada = await listarConcursos(db);
-        if (listaAtualizada.length !== lista.length) {
+        const novos = await sincronizarResultados(db);
+        if (novos > 0) {
+          const listaAtualizada = await listarConcursos(db);
           setConcursos(listaAtualizada);
-          const novoIdx = listaAtualizada.length - 1;
-          setIdx(novoIdx);
-          await carregarJogos(listaAtualizada[novoIdx].numero, listaAtualizada);
+          if (listaAtualizada.length > 0) {
+            const novoIdx = listaAtualizada.length - 1;
+            setIdx(novoIdx);
+            await carregarJogos(listaAtualizada[novoIdx].numero);
+          }
         }
       } catch (err) {
         console.warn('Erro ao sincronizar em background:', err);
@@ -65,26 +62,8 @@ export default function Resultado() {
     }
   }
 
-  async function carregarJogos(numero: number, listaReferencia?: Concurso[]) {
-    const j = await listarJogos(db);
-    const listaRef = listaReferencia || concursos;
-    const conc = listaRef.find(c => c.numero === numero);
-    const dezenasSorteio = conc ? conc.dezenas : [];
-
-    const jConferido: JogoConferido[] = j.map(jogo => {
-      const acertos = dezenasSorteio.length > 0
-        ? jogo.dezenas.filter(d => dezenasSorteio.includes(d)).length
-        : 0;
-      return {
-        ...jogo,
-        acertos,
-        premiacao: 0,
-      };
-    });
-
-    // Ordena por acertos decrescente
-    jConferido.sort((a, b) => b.acertos - a.acertos);
-
+  async function carregarJogos(numero: number) {
+    const jConferido = await listarJogosDoConcurso(db, numero);
     setJogos(jConferido);
   }
 
@@ -98,19 +77,18 @@ export default function Resultado() {
   async function sincronizar() {
     setSincronizando(true);
     try {
-      const ult = await buscarUltimo();
-      const existente = concursos.find(c => c.numero === ult.numero);
-      if (existente) {
-        Alert.alert('Atualizado!', `Concurso ${ult.numero} já está na base.`);
+      const novos = await sincronizarResultados(db);
+      const ult = await ultimoConcurso(db);
+      if (novos === 0) {
+        Alert.alert('Atualizado!', ult ? `Concurso ${ult.numero} já está na base.` : 'Nenhum concurso novo encontrado.');
         return;
       }
-      await salvarConcurso(db, ult);
-      const ciclo = await getCicloAtivo(db);
-      if (!ciclo) await resetarCiclo(db, ult.numero);
-      await atualizarCiclo(db, ult.dezenas, ult.numero);
-      // Conferência automática
-      await conferenciaAutomatica(db, ult.numero, ult.dezenas);
-      Alert.alert('✅ Sincronizado!', `Concurso ${ult.numero} de ${ult.data} importado!`);
+      Alert.alert(
+        '✅ Sincronizado!',
+        novos === 1 && ult
+          ? `Concurso ${ult.numero} de ${ult.data} importado!`
+          : `${novos} concursos importados (até o nº ${ult?.numero ?? ''}).`
+      );
       await carregar();
     } catch {
       Alert.alert('Erro', 'Não foi possível buscar da Caixa. Verifique sua conexão.');
@@ -194,14 +172,14 @@ export default function Resultado() {
                   concursoAtual.dezenas,
                   jogo.grupo6 ?? [],
                   jogo.grupo9 ?? [],
-                  fixas
+                  jogo.fixas ?? []
                 );
                 const placar = calcularPlacar(
                   jogo.dezenas,
                   concursoAtual.dezenas,
                   jogo.grupo6 ?? [],
                   jogo.grupo9 ?? [],
-                  fixas
+                  jogo.fixas ?? []
                 );
                 return (
                   <View key={jogo.id} style={s.jogoCard}>

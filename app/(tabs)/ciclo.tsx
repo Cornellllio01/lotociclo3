@@ -2,7 +2,7 @@ import { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useFocusEffect } from 'expo-router';
-import { getCicloAtivo, getFixas, salvarFixas, ultimoConcurso, listarCiclosHistorico, obterEstatisticasDoCiclo } from '../../src/database/db';
+import { getCicloAtivo, getFixas, salvarFixas, salvarFixasNoCicloAtivo, ultimoConcurso, listarCiclosHistorico, obterEstatisticasDoCiclo } from '../../src/database/db';
 import { lideresCiclo, calcularProgressoCiclo } from '../../src/utils/lotofacil';
 import type { Ciclo as CicloModel } from '../../src/models';
 
@@ -34,6 +34,7 @@ export default function Ciclo() {
     try {
       const lista = [...escolha].sort((a, b) => a - b);
       await salvarFixas(db, lista);
+      await salvarFixasNoCicloAtivo(db, lista);
       setFixasAtuais(lista);
       setEscolha(null);
       Alert.alert('Fixas salvas', lista.length ? lista.map(d => String(d).padStart(2, '0')).join(', ') : 'Nenhuma fixa');
@@ -120,6 +121,7 @@ export default function Ciclo() {
       lideres = candidatas.slice(0, 4);
     }
     await salvarFixas(db, lideres);
+    await salvarFixasNoCicloAtivo(db, lideres);
     setFixasAtuais(lideres);
     Alert.alert('✅ Fixas definidas!', `${lideres.length} fixas: ${lideres.map((d: number) => String(d).padStart(2, '0')).join(', ')}`);
   }
